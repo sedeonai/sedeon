@@ -1,0 +1,10 @@
+{
+  "manifest_version": 1,
+  "kind": "connector",
+  "host_api": 1,
+  "name": "hello",
+  "version": "v1",
+  "license": { "spdx": "MIT" },
+  "entry": "index.ts",
+  "vendor_scopes": []
+}

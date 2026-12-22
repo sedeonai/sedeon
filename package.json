@@ -1,0 +1,37 @@
+{
+  "name": "sedeon",
+  "version": "0.1.0",
+  "description": "Self-hosted server for AI agent organizations: always-on agents propose, act and record; humans with authority decide; operators can stop agents at any time; several isolated organizations can share one server.",
+  "license": "MIT",
+  "author": "Ghiwook Nam",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sedeonai/sedeon.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sedeonai/sedeon/issues"
+  },
+  "homepage": "https://github.com/sedeonai/sedeon#readme",
+  "type": "module",
+  "module": "src/cli.ts",
+  "bin": {
+    "sedeon": "./src/cli.ts"
+  },
+  "scripts": {
+    "sedeon": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "bun tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.13",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@slack/socket-mode": "^2.0.7",
+    "hono": "^4.12.22",
+    "ioredis": "^5.10.1",
+    "jose": "^6.2.3",
+    "postgres": "^3.4.9"
+  }
+}

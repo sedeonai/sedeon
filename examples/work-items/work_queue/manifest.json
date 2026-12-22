@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "kind": "pack",
+  "name": "work_queue",
+  "version": "0.1.0",
+  "license": { "spdx": "MIT" },
+  "title": "Work queue",
+  "description": "Starting material for a team that works through a shared queue of items, such as an issue tracker or a ticket queue. An example pack: it pairs with the work_items example adapter, and every item in it is a proposal that the organization accepts, modifies, defers or rejects.",
+  "metric_categories": [
+    { "id": "Flow", "label": "Flow", "description": "How items move through the queue" }
+  ],
+  "metrics": [
+    {
+      "id": "open_items",
+      "name": "open_items",
+      "unit": "items",
+      "category": "Flow",
+      "description": "Items in the queue that are not done",
+      "note": "No observer for this metric ships with the example, so it has no values until you connect one."
+    }
+  ],
+  "kr_templates": [
+    {
+      "id": "keep_queue_short",
+      "description": "Keep the number of open items at or below a target",
+      "metric": "open_items",
+      "direction": "decrease",
+      "example_target": 5,
+      "kr_type": "aspirational"
+    }
+  ],
+  "needs": [
+    {
+      "id": "read_items",
+      "statement": "AI teammates can read the items in the queue, with their bodies and comments.",
+      "rationale": "Answering an item starts with reading it.",
+      "direction": "acquired",
+      "examples": [
+        { "kind": "adapter", "name": "work_items", "origin_tier": "local", "where": "examples/work-items/work_items in the source repository" }
+      ]
+    },
+    {
+      "id": "update_items",
+      "statement": "AI teammates can comment on items and change their status.",
+      "rationale": "Work on an item shows up where the people who filed it look.",
+      "direction": "produced",
+      "examples": [
+        { "kind": "adapter", "name": "work_items", "origin_tier": "local", "where": "examples/work-items/work_items in the source repository" }
+      ]
+    }
+  ],
+  "role_patterns": [
+    {
+      "id": "queue_keeper",
+      "title": "Queue keeper",
+      "description": "Picks up new items, asks for what is missing, answers or fixes what it can, and closes what is done."
+    }
+  ]
+}

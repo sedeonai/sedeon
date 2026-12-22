@@ -1,0 +1,25 @@
+# HTTPS in front of the sedeon server — the `proxy` service of the compose profile `https`.
+#
+# SEDEON_TLS=internal (the default): Caddy's own certificate authority signs the certificate. The
+# proxy copies that authority's root certificate (only the certificate, never its keys) to the
+# `ca` volume, where residents and people pick it up to trust it.
+# SEDEON_TLS=<your email>: Caddy gets a public certificate from Let's Encrypt instead. The domain
+# must point at this host, and port 443 must be reachable from the internet under that name.
+#
+# The admin endpoint is off: change a setting in .env, then restart the proxy. HTTP/1.1 and HTTP/2 only: compose publishes
+# the TCP port alone, so HTTP/3 (UDP) is not offered.
+{
+	admin off
+	# A client that connects by IP address sends no server name (SNI): answer it with this site's certificate.
+	default_sni {$SEDEON_DOMAIN}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SEDEON_DOMAIN} {
+	tls {$SEDEON_TLS:internal}
+	# Event streams pass as they come, WebSocket upgrades pass, and X-Forwarded-For carries the
+	# client's address (Caddy replaces whatever the client sent in that header).
+	reverse_proxy server:8787
+}

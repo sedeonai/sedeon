@@ -1,0 +1,77 @@
+name: Bug report
+description: sedeon did something other than what its documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems do not belong here: report them privately, as
+        [SECURITY.md](https://github.com/sedeonai/sedeon/blob/main/SECURITY.md) describes.
+        Before you paste anything, remove tokens, keys, passwords and other people's data.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release tag, or the commit you built from (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How you deployed it
+      options:
+        - docker compose, as the install guide sets it up
+        - Something else (describe it below)
+    validations:
+      required: true
+  - type: dropdown
+    id: credential
+    attributes:
+      label: The residents' model credential
+      options:
+        - API key
+        - OAuth token of a subscription, for your own use
+        - No resident was involved
+    validations:
+      required: true
+  - type: input
+    id: residents
+    attributes:
+      label: Number of residents
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The commands or clicks, in order, so that someone else can repeat them.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and where the documentation says so
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: For example the output of `docker compose logs --since 30m server supervisor` and of `curl -s http://localhost:8787/health`.
+      render: text
+  - type: input
+    id: ai
+    attributes:
+      label: AI use
+      description: If an AI tool wrote part of this report, name it and say what you checked yourself.
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed tokens, keys, passwords and other people's data from what I pasted.
+          required: true

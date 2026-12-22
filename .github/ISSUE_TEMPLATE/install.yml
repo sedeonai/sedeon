@@ -1,0 +1,60 @@
+name: Install step that did not work
+description: You followed the install guide or the example, and a step did not do what it says.
+labels: [bug, documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying the install guide. A report of the exact step and output is the most useful thing you
+        can send. Before you paste anything, remove tokens, keys, passwords and other people's data.
+  - type: input
+    id: step
+    attributes:
+      label: Step
+      description: The part and step, for example "install guide 3.2" or "example step 5".
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release tag, or the commit you built from (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: Operating system, and the output of `docker version --format '{{.Server.Version}}'` and `docker compose version`.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command as you ran it
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Its output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the guide says should happen
+  - type: input
+    id: ai
+    attributes:
+      label: AI use
+      description: If an AI tool wrote part of this report, name it and say what you checked yourself.
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed tokens, keys, passwords and other people's data from what I pasted.
+          required: true

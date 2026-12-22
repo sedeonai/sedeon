@@ -1,0 +1,5 @@
+# Lightweight worker image for tests — it sends only a liveness signal, with no LLM (for checking the docker backend).
+#   build: docker build -f Dockerfile.dummy-worker -t sedeon-dummy-worker .
+FROM oven/bun:1.3.11-slim@sha256:478281fdd196871c7e51ba6a820b7803a8ae97042ec86cdbc2e1c6b6626442d9
+COPY test/fixtures/dummy-worker.ts /dummy-worker.ts
+CMD ["bun", "/dummy-worker.ts"]

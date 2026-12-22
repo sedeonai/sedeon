@@ -1,0 +1,23 @@
+# Build context = an allowlist. Everything else stays out of every image build: .env files, server keys,
+# tokens, run records, node_modules (images install dependencies from bun.lock) and the git history.
+*
+!package.json
+!bun.lock
+!tsconfig.json
+!src
+!examples
+!plugins/sedeon-memory
+!test/fixtures/dummy-worker.ts
+# the two web screens (sources only — their node_modules and dist stay out; the server image builds them)
+!web/package.json
+!web/bun.lock
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src
+!agent-web/package.json
+!agent-web/bun.lock
+!agent-web/index.html
+!agent-web/tsconfig.json
+!agent-web/vite.config.ts
+!agent-web/src

@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+web/node_modules/
+web/dist/
+agent-web/node_modules/
+agent-web/dist/
+*.tsbuildinfo
+
+# local data and tools
+*.db
+*.db-shm
+*.db-wal
+.sedeon/
+.claude/
+.DS_Store
+
+# environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key

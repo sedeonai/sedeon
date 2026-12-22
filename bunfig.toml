@@ -1,0 +1,3 @@
+# test/_env.ts sets the environment defaults for the whole suite — so unit tests never call a live LLM provider.
+[test]
+preload = ["./test/_env.ts"]

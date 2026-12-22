@@ -1,0 +1,35 @@
+name: Proposal
+description: A change in what sedeon does.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        During 0.x, a proposal is taken up when it makes one of the
+        [v0.1 promises](https://github.com/sedeonai/sedeon#what-v01-promises) hold better or removes a
+        [known limitation](https://github.com/sedeonai/sedeon/blob/main/doc/known-limitations.md). Other proposals
+        move to the [Ideas](https://github.com/sedeonai/sedeon/discussions/categories/ideas) category of
+        Discussions, where they stay open but are not scheduled. Open a pull request only after the proposal is
+        accepted ([CONTRIBUTING.md](https://github.com/sedeonai/sedeon/blob/main/CONTRIBUTING.md)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What happens now in your organization, and what it costs you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like sedeon to do
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried or considered instead
+  - type: input
+    id: ai
+    attributes:
+      label: AI use
+      description: If an AI tool wrote part of this proposal, name it and say what you checked yourself.

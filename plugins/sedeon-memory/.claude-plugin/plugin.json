@@ -1,0 +1,8 @@
+{
+  "name": "sedeon-memory",
+  "description": "Delegated recall from sedeon memory — a subagent does the searching and returns the answer, keeping retrieved transcripts out of your context.",
+  "author": {
+    "name": "sedeon"
+  },
+  "version": "0.1.0"
+}

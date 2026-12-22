@@ -1,0 +1,10 @@
+# Worker image — the docker and k8s backends run agent code (LLM, prompts and tools included) isolated inside this container.
+#   The backend passes the host API address (SEDEON_API_URL), the token and the profile with -e.
+#   build: docker build -f Dockerfile.worker -t sedeon-worker .   (infra/build-images.sh builds the whole image chain)
+FROM oven/bun:1.4.0@sha256:5ff609364c049b54eb0ff560ec96319729a972078ef2c755d758f0c6ef89c2d6
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+COPY src ./src
+COPY examples ./examples
+CMD ["bun", "examples/exploration-worker.ts"]

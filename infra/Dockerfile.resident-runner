@@ -1,0 +1,18 @@
+# Resident runner image — the supervisor's docker backend starts it for the claude-cli resident loop (SEDEON_HARNESS_IMAGES='{"claude-cli":"sedeon-resident-runner:<tag>"}').
+#   Base = sedeon-claude-agent with a pinned Claude Code version, plus the product code (runner, resident MCP, memory plugin). The conversation history stays in the /state volume, so a restart picks it up.
+#   Build: docker build -f infra/Dockerfile.resident-runner --build-arg BASE=sedeon-claude-agent:<tag> -t sedeon-resident-runner:<tag> .   (infra/build-images.sh builds the whole chain)
+ARG BASE=sedeon-claude-agent:latest
+FROM ${BASE}
+USER root
+COPY package.json bun.lock tsconfig.json /app/
+RUN cd /app && bun install --frozen-lockfile --production
+COPY src /app/src
+COPY plugins/sedeon-memory /app/plugins/sedeon-memory
+RUN mkdir -p /state && chown 1000:1000 /state
+USER 1000:1000
+# Run settings (SEDEON_RESIDENT_STATE_DIR and others) are not baked into the image — the supervisor passes them with -e, and the env allow-list check for other containers started from this image blocks those names.
+ENV HOME=/home/bun
+WORKDIR /work
+# Leave the entrypoint empty and run the runner as CMD — so a command given at start (recording claude --version, sh -c for checks) does not become the runner's argument.
+ENTRYPOINT []
+CMD ["bun", "/app/src/resident-runner/main.ts"]

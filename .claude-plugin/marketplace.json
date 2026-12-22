@@ -1,0 +1,14 @@
+{
+  "name": "sedeon",
+  "description": "sedeon — persistent memory for agents.",
+  "owner": {
+    "name": "sedeon"
+  },
+  "plugins": [
+    {
+      "name": "sedeon-memory",
+      "source": "./plugins/sedeon-memory",
+      "description": "Delegated recall from sedeon memory. Ships a memory-researcher subagent and a /remember skill so the host agent gets answers, not transcripts. Requires the sedeon MCP server."
+    }
+  ]
+}

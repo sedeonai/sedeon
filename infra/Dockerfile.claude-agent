@@ -1,0 +1,29 @@
+# Sandbox image for an organization member that runs the Claude CLI.
+#   Unattended runs need bypassPermissions, and the tool limit (--allowedTools mcp__sedeon) is only a promise the CLI keeps by itself —
+#   the container enforces the host filesystem and process boundary from outside (the repository is read-only, and there is no home directory).
+#   What it does not block: DB writes (the cap token is the boundary there) and network egress.
+#   Auth: the container cannot read the macOS Keychain, so CLAUDE_CODE_OAUTH_TOKEN is injected.
+# The base is chosen by a build argument (infra/build-images.sh passes the sedeon-worker image with the same tag).
+ARG BASE=sedeon-worker:latest
+FROM ${BASE}
+
+USER root
+# Install the claude CLI as a bun global — bun installs the platform binaries (glibc, musl) without linking either, so copy the one
+#   that actually runs (/root is 0700, so a non-root user cannot follow a symlink into it).
+# A new version changes which built-in tools are open and how they behave — pick another version with --build-arg CLAUDE_CODE_VERSION=<version>, and when upgrading, check the tool list at startup again.
+ARG CLAUDE_CODE_VERSION=2.1.322
+RUN bun add -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+#   rm -f first: bun has already put a symlink there, so a plain cp would follow the link and overwrite the original inside /root.
+ && for p in /root/.bun/install/global/node_modules/@anthropic-ai/claude-code-*/claude; do \
+      if "$p" --version >/dev/null 2>&1; then rm -f /usr/local/bin/claude && cp "$p" /usr/local/bin/claude; break; fi; \
+    done \
+ && chmod 755 /usr/local/bin/claude \
+ && claude --version
+
+# Run as non-root — the Claude CLI refuses bypassPermissions as root (the base image already has the bun user, uid 1000).
+RUN mkdir -p /work && chown 1000:1000 /work
+USER 1000:1000
+ENV HOME=/home/bun
+WORKDIR /work
+
+ENTRYPOINT []

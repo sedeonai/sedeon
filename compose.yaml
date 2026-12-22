@@ -1,0 +1,148 @@
+# sedeon with docker compose: PostgreSQL (pgvector) and the sedeon server.
+#
+#   cp .env.example .env     then fill in POSTGRES_PASSWORD and the server keys (`keys init`)
+#   docker compose up -d     the server listens on http://localhost:8787 (SEDEON_SERVE_PORT sets the host port)
+#
+# AI residents: build the resident image (sh infra/build-images.sh), then start the supervisor as well:
+#   docker compose --profile residents up -d
+#
+# HTTPS: set SEDEON_DOMAIN and SEDEON_PUBLIC_URL in .env (see the HTTPS part of .env.example), then add the
+# profile `https` — a Caddy proxy answers on port 443 and passes requests to the server:
+#   docker compose --profile https --profile residents up -d
+# While SEDEON_DOMAIN is set, plain HTTP on port 8787 answers this host only (SEDEON_HTTP_BIND overrides that).
+#
+# Networks: the database sits on an internal network that only the server and the supervisor join, and it publishes
+# no port. Resident containers run on docker's default bridge and reach the server through a published port of the docker
+# host: the server's, as host.docker.internal, or with HTTPS on the proxy's, under SEDEON_DOMAIN (the supervisor maps
+# both names to the docker host). Docker Engine on Linux keeps the default
+# bridge and the database's network apart. Some desktop runtimes route between docker networks (OrbStack does), so
+# there a resident can open a TCP connection to the database by IP, and the random POSTGRES_PASSWORD — which residents never
+# receive — is the remaining barrier. Resident containers can reach the internet.
+name: sedeon
+
+services:
+  db:
+    image: pgvector/pgvector:pg16@sha256:7d400e340efb42f4d8c9c12c6427adb253f726881a9985d2a471bf0eed824dff
+    environment:
+      POSTGRES_USER: sedeon
+      POSTGRES_DB: sedeon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      # Over TCP: while the image initializes a new database, a temporary server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sedeon -d sedeon"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  server:
+    build: .
+    image: sedeon:latest
+    command: ["serve"]
+    env_file: .env
+    environment:
+      SEDEON_DATABASE_URL: postgres://sedeon:${POSTGRES_PASSWORD}@db:5432/sedeon
+      SEDEON_SERVE_PORT: "8787"
+      # Hints name CLI commands as `docker compose run --rm server …`.
+      SEDEON_CLI_FORM: compose
+      # With HTTPS on, the client address the proxy forwards is believed — only from the proxy itself (the service below).
+      SEDEON_TRUSTED_PROXY: ${SEDEON_TRUSTED_PROXY:-${SEDEON_DOMAIN:+proxy}}
+    ports:
+      # All interfaces; only this host (127.0.0.1) while SEDEON_DOMAIN is set — then other machines use HTTPS.
+      - "${SEDEON_HTTP_BIND:-${SEDEON_DOMAIN:+127.0.0.1}}:${SEDEON_SERVE_PORT:-8787}:8787"
+    # Extension packages, read-only: put each package in ./plugins/packs/, ./plugins/adapters/ or
+    # ./plugins/connectors/. One-off `docker compose run --rm server …` commands see them too.
+    volumes:
+      - ./plugins:/app/plugins:ro
+    networks: [internal, default]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:8787/health')).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # The supervisor starts and restarts AI residents with `docker run`, so it holds the host's docker socket.
+  # Whoever controls this container controls the host's docker daemon: treat it as root on the host.
+  supervisor:
+    profiles: [residents]
+    image: sedeon:latest
+    command: ["run-workers"]
+    env_file: .env
+    environment:
+      SEDEON_DATABASE_URL: postgres://sedeon:${POSTGRES_PASSWORD}@db:5432/sedeon
+      SEDEON_API_URL: http://server:8787
+      SEDEON_CLI_FORM: compose
+    user: "0:0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [internal, default]
+    depends_on:
+      server:
+        condition: service_healthy
+      # With HTTPS on, residents trust the proxy's root certificate — it must exist before the first resident starts.
+      proxy:
+        condition: service_healthy
+        required: false
+    restart: unless-stopped
+
+  # HTTPS in front of the server (profile `https`). Settings: infra/caddy/Caddyfile and the HTTPS part of .env.example.
+  proxy:
+    profiles: [https]
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    environment:
+      SEDEON_DOMAIN: ${SEDEON_DOMAIN:-}
+      SEDEON_TLS: ${SEDEON_TLS:-internal}
+      SEDEON_PUBLIC_URL: ${SEDEON_PUBLIC_URL:-}
+      SEDEON_HTTPS_PORT: ${SEDEON_HTTPS_PORT:-443}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$SEDEON_DOMAIN" ] || { echo "set SEDEON_DOMAIN in .env to use the https profile" >&2; exit 1; }
+        # The server tells clients its public address (OAuth metadata, links) — it must be the address this proxy answers.
+        want="https://$$SEDEON_DOMAIN"; [ "$$SEDEON_HTTPS_PORT" = 443 ] || want="$$want:$$SEDEON_HTTPS_PORT"
+        [ "$${SEDEON_PUBLIC_URL%/}" = "$$want" ] || { echo "set SEDEON_PUBLIC_URL=$$want in .env (now: '$$SEDEON_PUBLIC_URL')" >&2; exit 1; }
+        caddy run --config /etc/caddy/Caddyfile --adapter caddyfile & pid=$$!
+        trap 'kill -TERM $$pid' TERM INT
+        # Share the root certificate of Caddy's own CA: only that file — its keys stay in caddy_data. Caddy writes it for root
+        # alone; a certificate is public, and residents read it as another user.
+        if [ "$$SEDEON_TLS" = internal ]; then
+          while kill -0 $$pid 2>/dev/null && [ ! -f /data/caddy/pki/authorities/local/root.crt ]; do sleep 1; done
+          [ -f /data/caddy/pki/authorities/local/root.crt ] && cp /data/caddy/pki/authorities/local/root.crt /ca/root.crt && chmod 644 /ca/root.crt
+        fi
+        wait $$pid
+    ports:
+      - "${SEDEON_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - ca:/ca
+    networks: [default]
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$SEDEON_TLS\" != internal ] || [ -f /ca/root.crt ]"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  db:
+  caddy_data:
+  caddy_config:
+  # The root certificate of the proxy's own CA — residents mount it read-only. Named, so the supervisor finds it by the same name.
+  ca:
+    name: ${SEDEON_WORKER_CA_VOLUME:-sedeon_ca}

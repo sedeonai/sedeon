@@ -1,0 +1,35 @@
+# The mock work-item system as one more service of the compose setup. Use it together with the main compose file,
+# from the repository root:
+#
+#   export COMPOSE_FILE=compose.yaml:examples/work-items/compose.yaml
+#   docker compose up -d work-items
+#
+# It runs server.ts from this directory, mounted read-only, with the bun of the server image: no image of its own.
+# The server reaches it as http://work-items:8080 on the project's default network. Port 8080 is published on the
+# host's loopback address only, for the read-only pages and for curl. Relative paths here resolve from the main
+# compose file's directory (the repository root), as in every file added with -f or COMPOSE_FILE.
+services:
+  work-items:
+    image: sedeon:latest
+    pull_policy: never
+    entrypoint: ["bun", "/opt/work-items/server.ts"]
+    command: ["serve"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      WORK_ITEMS_DB: /home/bun/work-items.sqlite
+    volumes:
+      - ./examples/work-items:/opt/work-items:ro
+      # The image's user owns its home directory, so a new volume mounted there is writable by that user.
+      - work-items-data:/home/bun
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:8080/health')).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  work-items-data:

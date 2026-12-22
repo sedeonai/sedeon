@@ -1,0 +1,75 @@
+{
+  "manifest_version": 1,
+  "kind": "adapter",
+  "name": "work_items",
+  "version": "0.1.0",
+  "license": { "spdx": "MIT" },
+  "dependencies": [{ "name": "zod", "range": "^4", "provided_by": "host" }],
+  "host_api": 1,
+  "entry": "index.ts",
+  "credential": { "kind": "raw_token" },
+  "vendor_scopes": ["read", "write"],
+  "tools": [
+    {
+      "name": "work_items.list",
+      "effect": "read",
+      "description": "List items in the work-item system, least recently updated first: id, title, status, priority, assignee, due time, last update and who made it, and the number of comments. Bodies and comments are not included; read one item with work_items.get. Filter by status (open, in_progress, done or all; default open) or assignee, or ask only for items updated since a time. Continue with next_page_token.",
+      "requests": [{ "method": "GET", "scheme": "http", "host": "work-items", "port": 8080, "path": "/api/v1/items" }]
+    },
+    {
+      "name": "work_items.get",
+      "effect": "read",
+      "description": "Read one item with its full body and all of its comments.",
+      "requests": [{ "method": "GET", "scheme": "http", "host": "work-items", "port": 8080, "path": "/api/v1/items/{id}" }]
+    },
+    {
+      "name": "work_items.comment",
+      "effect": "write",
+      "risk": "low",
+      "action": "adds a comment to the item; everyone who can see the item sees it, and it cannot be edited or deleted",
+      "description": "Add a comment to one item. Everyone who can see the item sees the comment exactly as written, and it cannot be edited or deleted afterwards.",
+      "outbound": { "text": ["/body"], "target": "/id", "target_resource": "work_items:item:{/id}" },
+      "acts_on": { "item_type": "work_items:item", "id_input": "/id" },
+      "requests": [{ "method": "POST", "scheme": "http", "host": "work-items", "port": 8080, "path": "/api/v1/items/{id}/comments" }]
+    },
+    {
+      "name": "work_items.set_status",
+      "effect": "write",
+      "risk": "low",
+      "action": "changes the item's status; done closes it",
+      "description": "Set one item's status: open, in_progress or done. Setting done closes the item.",
+      "outbound": false,
+      "acts_on": { "item_type": "work_items:item", "id_input": "/id" },
+      "requests": [{ "method": "PATCH", "scheme": "http", "host": "work-items", "port": 8080, "path": "/api/v1/items/{id}" }]
+    }
+  ],
+  "data_processing": {
+    "receives": [
+      "item metadata: id, title, status, priority, assignee, due time, update time, last actor, comment count",
+      "item bodies and comments (work_items.get)",
+      "change metadata for the change source: id, status, priority, assignee, due time, update time, last actor"
+    ],
+    "purpose": "AI teammates read the items they work on, comment on them and change their status",
+    "sends_to": ["the work-item system: comments and status changes"],
+    "retention": "none: the adapter keeps nothing",
+    "deletion": "n/a"
+  },
+  "changes": {
+    "item_type": "work_items:item",
+    "kinds": ["created", "updated", "closed"],
+    "terminal_kinds": ["closed"],
+    "order_key": "timestamp",
+    "attributes": {
+      "status": { "enum": ["open", "in_progress", "done"] },
+      "priority": { "enum": ["high", "normal", "low"] },
+      "due": { "type": "deadline" },
+      "assignee": { "type": "external_person" },
+      "last_actor": { "type": "external_person" }
+    },
+    "actor_attribute": "last_actor",
+    "pull": {
+      "requests": [{ "method": "GET", "scheme": "http", "host": "work-items", "port": 8080, "path": "/api/v1/items" }],
+      "min_interval_s": 30
+    }
+  }
+}

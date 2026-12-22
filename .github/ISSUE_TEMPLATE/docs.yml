@@ -1,0 +1,26 @@
+name: Documentation fix
+description: A page is wrong, unclear or out of date.
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page and section
+      description: Its title or link.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or unclear
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested text
+  - type: input
+    id: ai
+    attributes:
+      label: AI use
+      description: If an AI tool wrote part of this report, name it and say what you checked yourself.
