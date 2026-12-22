@@ -13,7 +13,9 @@ for trying things out only: its keys, its storage and its pages are not meant fo
 The walkthrough below is [Part 4 of the install guide](../../doc/install.md#part-4--connect-an-external-system) with
 real values. Finish Parts 1 to 3 first: a running server, the organization `acme`, an objective whose owner node
 holds the resident `agent:helper`, and, in your shell, `API` and the admin token in `SEDEON_AGENT_TOKEN`
-([step 2.1](../../doc/install.md#21-people-and-their-tokens)). Run every command from the repository root.
+([step 2.1](../../doc/install.md#21-people-and-their-tokens)). Run every command from the repository root. Without a
+terminal, as from a script, add `-T` to the `docker compose run` commands that lack it
+([step 2.1](../../doc/install.md#21-people-and-their-tokens)).
 
 ## 1. Start the mock system
 
@@ -114,10 +116,13 @@ docker compose run --rm -T work-items item add --as alex --title "The meeting ro
 ```
 
 The server polls every 15 seconds and this source at most every 30 seconds, so within a minute the item reaches the
-resident in the owner node of the bound objective as an event. The resident reads it with `work_items.get`, comments with
-`work_items.comment` and closes it with `work_items.set_status`. What to look at:
+resident in the owner node of the bound objective as an event. The resident reads it with `work_items.get` and answers
+with `work_items.comment`; when it judges the item done, it also changes the status with `work_items.set_status`. What
+it does is its own judgment, guided by its prompt: an item it cannot finish from where it works, such as this one, may
+get only a comment and stay open. What to look at:
 
-- the item's page, <http://127.0.0.1:8080/>, shows the resident's comment and status, made by `helper-bot`;
+- the item's page, <http://127.0.0.1:8080/>, shows the resident's comment, and any status it set, made by
+  `helper-bot`;
 - the mock's access log shows which key made each call: `helper-bot` for the resident's tools, `intake` for the polls.
 
   ```sh
@@ -159,7 +164,15 @@ SEDEON_AGENT_TOKEN="$EXT_TOKEN" docker compose run --rm -e SEDEON_AGENT_TOKEN se
   pack install --package work_queue --sha256 <expect_sha256 from the preview> --reason "try the example"
 ```
 
-Then apply it in the app (**Packs**, then **Apply**): the metric and the two needs come up for you to decide.
+Then apply it and decide its items as in [step 2.5](../../doc/install.md#25-start-from-a-domain-pack-optional): in
+the app (**Packs**, then **Apply**), or over REST:
+
+```sh
+curl -s -X POST "$API/api/packs/work_queue/apply" -H "Authorization: Bearer $SEDEON_AGENT_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"path": "adoption"}'
+```
+
+The metric `open_items` and the two needs come up for you to decide.
 
 ## Make it your own
 

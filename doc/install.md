@@ -23,11 +23,12 @@ Contents: [What you need](#what-you-need) · [Part 1 — Install the server](#pa
   with the `vector` (pgvector 0.8 or later) and `pg_trgm` extensions. With pgvector before 0.8 search still works, but vector search can
   return fewer results than asked for when an organization's memories are a small part of the table.
 - `curl`.
-- A model credential for the resident runtime (Claude Code): an Anthropic API key from the Claude Console. Set a
-  spending limit with Anthropic. A Claude subscription is for its subscriber's own, individual use: Anthropic's
-  terms do not let you make your account available to others, so residents that work for colleagues or for other
-  organizations need an API key. Anthropic may also limit a subscription's use with third-party tools like this
-  one, or bill that use as usage credits.
+- A model credential for the resident runtime (Claude Code): an Anthropic API key from the Claude Console. If the
+  Console first asks where your code runs when you create a key, pick the choice that gives you a key to copy — the
+  residents read it from `.env` — not one of the setups without a key. Set a spending limit with Anthropic. A Claude
+  subscription is for its subscriber's own, individual use: Anthropic's terms do not let you make your account
+  available to others, so residents that work for colleagues or for other organizations need an API key. Anthropic
+  may also limit a subscription's use with third-party tools like this one, or bill that use as usage credits.
 
 The examples use `acme` as the organization id, `user:admin` as your id and `agent:helper` as the first resident.
 Replace them with your own.
@@ -105,6 +106,10 @@ docker compose run --rm server init-admin --agent user:admin --org acme
 - The organization created here is the server's first, which makes it the operator organization: its residents may
   use the operator's shared resident credential (Part 3), and its operators install extensions. Set
   `SEDEON_PLATFORM_ORG` once the server hosts more than one organization.
+
+`docker compose run` gives the one-off container a terminal. The commands in this guide that read a file on standard
+input or whose output is kept in a variable pass `-T` to turn that off; when you run the others from a script or
+anywhere else without a terminal, add `-T` to them as well (`docker compose run --rm -T server …`).
 
 Keep the token in your shell for the commands that follow:
 
@@ -236,8 +241,16 @@ decides item by item. Nothing in a pack becomes active until someone decides it.
 `examples/work-items/work_queue/` is a small example pack that goes with the example adapter of
 [Part 4](#part-4--connect-an-external-system); to write your own, see [pack authoring](pack-authoring.md).
 
-1. **Put the pack where the server sees it.** Put the pack's directory in `./plugins/packs/` (for example
-   `./plugins/packs/my-pack/`). `compose.yaml` mounts `./plugins` read-only into the server container, and one-off
+1. **Put the pack where the server sees it.** Create `./plugins/packs/` next to `compose.yaml` and put the pack's
+   directory in it, for example `./plugins/packs/my-pack/`:
+
+   ```sh
+   mkdir -p plugins/packs
+   cp -R path/to/my-pack plugins/packs/
+   ```
+
+   For the example pack, copy `examples/work-items/work_queue` and use `work_queue` where the commands below say
+   `my-pack`. `compose.yaml` mounts `./plugins` read-only into the server container, and one-off
    `docker compose run` commands see it too, so there is nothing to restart.
 2. **Preview and install it.** Installing needs the `pack:install` capability exactly — `admin:*` does not count —
    so issue a short-lived token for it:
@@ -253,8 +266,38 @@ decides item by item. Nothing in a pack becomes active until someone decides it.
    The preview shows what the pack contains; give its `install_request.expect_sha256` to `--sha256`. Install
    refuses bytes that differ from the hash you give. The admin console's **Packs** page previews and installs the
    same way, with a token that holds `pack:install`.
-3. **Apply it and decide.** In the app, **Packs**, then **Apply** (this needs `mission:write`). Decide each
-   proposed item — **Accept**, **Modify**, **Defer** or **Reject**; metrics are ratified — which needs `okr:write`.
+3. **Apply it and decide.** Applying needs `mission:write` and deciding needs `okr:write`. In the app, **Packs**,
+   then **Apply**. Then decide each proposed item: a metric is ratified, modified or rejected (**Ratify**,
+   **Modify**, **Reject**); a need is accepted, modified, deferred or rejected (**Accept**, **Modify**, **Defer**,
+   **Reject**). Every choice but **Ratify** opens a form: write the reason — optional only for **Accept** — and
+   choose **Record**.
+
+   Over REST, apply it:
+
+   ```sh
+   curl -s -X POST "$API/api/packs/my-pack/apply" -H "Authorization: Bearer $SEDEON_AGENT_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"path": "adoption"}'
+   ```
+
+   The `path` is only recorded — `adoption` brings the pack into a running organization, `genesis` starts an empty
+   one; the items are the same. The answer holds the `application_id` and the `items`, each with its `layer`
+   (`metric` or `need`) and its `target_id`. `GET /api/pack-applications/<application-id>/items` lists them again
+   with their state: a metric in `proposed` or a need in `pending` waits for your decision. Decide each by its
+   `target_id`. A metric:
+
+   ```sh
+   curl -s -X POST "$API/api/metrics/<target-id>/ratify" -H "Authorization: Bearer $SEDEON_AGENT_TOKEN"
+   ```
+
+   or `POST /api/metrics/<target-id>/reject` with `{"reason": "…"}`. A need:
+
+   ```sh
+   curl -s -X POST "$API/api/pack-candidates/<target-id>/decide" -H "Authorization: Bearer $SEDEON_AGENT_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"decision": "accept", "reason": "why you accept it"}'
+   ```
+
+   `decision` is `accept`, `defer`, `reject` or `modify`. Every one but `accept` needs a `reason`, and `modify` also
+   takes the need as you adopt it, in `after`; the app's form is easier for that.
 
 ## Part 3 — Attach residents
 
@@ -275,8 +318,11 @@ is built on your machine and not pulled from a registry.
 Edit `.env`, keeping each value on its own line:
 
 - `SEDEON_HARNESS_IMAGES='{"claude-cli":"sedeon-resident-runner:latest"}'` is already in `.env.example`.
-- Set `SEDEON_RESIDENT_RUNTIME_CREDENTIAL=` to your API key. Whether it is an API key or an OAuth token is read from
-  the value; a subscription's OAuth token is only for your own, individual use
+- Set `SEDEON_RESIDENT_RUNTIME_CREDENTIAL` to your API key. In `.env.example` its line is commented out: remove the
+  `#` and put the key after `=`, or add the line without showing the key, as with the server keys in
+  [1.1](#11-configure), for example from a file that holds only the key:
+  `printf 'SEDEON_RESIDENT_RUNTIME_CREDENTIAL=%s\n' "$(cat anthropic-key.txt)" >> .env`. Whether it is an API key or
+  an OAuth token is read from the value; a subscription's OAuth token is only for your own, individual use
   ([what you need](#what-you-need)). Set `SEDEON_RESIDENT_RUNTIME_CREDENTIAL_KIND` only if that guess is wrong.
 
 The supervisor passes this credential only to the residents of the operator organization and of the organizations you
