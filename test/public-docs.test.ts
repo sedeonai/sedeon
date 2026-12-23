@@ -97,12 +97,12 @@ export function cliCommands(md: string): string[] {
   return [...out].sort();
 }
 
-/** REST paths written in docs (query and trailing punctuation removed). Only our server's paths — when what precedes is empty or is $API · localhost · server. '/api/…' on other hosts (e.g. a verdict API address) is not examined. */
+/** REST paths written in docs (query and trailing punctuation removed). Only our server's paths — when what precedes is empty, $API · localhost · server, or an elided host ('...' or '…'). '/api/…' on other hosts (e.g. a verdict API address) is not examined. */
 export function restPaths(md: string): string[] {
   const out = new Set<string>();
   for (const m of md.matchAll(/\/api\/[A-Za-z0-9_\-/:<>.{}$]+/g)) {
     const before = md.slice(0, m.index).split(/[\s"'`(=]/).pop() ?? '';
-    const ours = before === '' || /^\$\{?API\}?$/.test(before) || /^(https?:\/\/)?(localhost|127\.0\.0\.1|server)(:\d+)?$/.test(before);
+    const ours = before === '' || /^(\.\.\.|…)$/.test(before) || /^\$\{?API\}?$/.test(before) || /^(https?:\/\/)?(localhost|127\.0\.0\.1|server)(:\d+)?$/.test(before);
     if (ours) out.add(m[0]!.replace(/[.,:]+$/, ''));
   }
   return [...out].filter((p) => p.split('/').filter(Boolean).length >= 2).sort();   // a grouped notation like '/api/*' is not a path
@@ -115,6 +115,22 @@ export function routeMatches(docPath: string, routes: readonly string[]): boolea
     const s = r.split('/').filter(Boolean);
     if (s.length !== d.length) return false;
     return s.every((seg, i) => seg === d[i] || isPlaceholder(seg) || isPlaceholder(d[i]!));
+  });
+}
+
+/** Routes registered in server source. A ':action' route takes only the words its handler compares the action with
+ *  (any other word gets a 400), so it becomes one route per word and a misspelt word in a doc fails.
+ *  A handler whose words cannot be read throws, so the check does not quietly accept any word. */
+export function serverRoutes(src: string): string[] {
+  const calls = [...src.matchAll(/app\.(?:get|post|put|patch|delete)\('([^']+)'/g)];
+  return calls.flatMap((m, k) => {
+    const route = m[1]!;
+    if (!route.split('/').includes(':action')) return [route];
+    const body = src.slice(m.index, calls[k + 1]?.index ?? src.length);
+    const v = /(?:const|let)\s+(\w+)\s*=\s*c\.req\.param\('action'\)/.exec(body)?.[1];
+    const words = v ? [...new Set([...body.matchAll(new RegExp(`(?<![\\w.$])${v}\\s*[!=]==\\s*'([a-z][a-z-]*)'`, 'g'))].map((w) => w[1]!))] : [];
+    if (words.length === 0) throw new Error(`${route}: cannot read the words its handler compares the action with`);
+    return words.map((w) => route.split('/').map((s) => (s === ':action' ? w : s)).join('/'));
   });
 }
 
@@ -164,8 +180,7 @@ describe('public docs guard', () => {
   });
 
   test('REST paths written in docs exist in server routes', () => {
-    const server = read('src/server.ts');
-    const routes = [...server.matchAll(/app\.(?:get|post|put|patch|delete)\('([^']+)'/g)].map((m) => m[1]!);
+    const routes = serverRoutes(read('src/server.ts'));
     const found = docs.flatMap((d) => restPaths(d.text).map((p) => ({ d: d.path, p })));
     expect(found.length).toBeGreaterThan(5);
     expect(found.filter((x) => !routeMatches(x.p, routes)).map((x) => `${x.d}: ${x.p}`)).toEqual([]);
@@ -194,5 +209,19 @@ describe('public docs guard', () => {
     expect(routeMatches('/api/agents/agent:helper/pause', routes)).toBe(false);
     expect(restPaths('POST "$API/api/agents/agent:helper/suspend" and `/api/outbox/deliveries`. `/api/*` is open.')).toEqual(['/api/agents/agent:helper/suspend', '/api/outbox/deliveries']);
     expect(restPaths('judge at https://openrouter.ai/api/alpha/decisions · curl http://localhost:8787/api/org-nodes')).toEqual(['/api/org-nodes']);
+    expect(restPaths('`.../api/widgets/<id>/open` or …/api/widgets/w1, not https://example.com/.../api/x/y')).toEqual(['/api/widgets/<id>/open', '/api/widgets/w1']);
+    const src = [
+      "app.post('/api/widgets/:id/:action', async (c) => {",
+      "  const action = c.req.param('action'), id = c.req.param('id');",
+      "  if (typeof body.action !== 'string' || (action !== 'open' && action !== 'close')) return c.json({ error: 'bad action' }, 400);",
+      '});',
+      "app.get('/api/widgets/:id', (c) => c.json({}));",
+    ].join('\n');
+    const expanded = serverRoutes(src);
+    expect(expanded).toEqual(['/api/widgets/:id/open', '/api/widgets/:id/close', '/api/widgets/:id']);
+    expect(routeMatches('/api/widgets/w1/close', expanded)).toBe(true);
+    expect(routeMatches('/api/widgets/<id>/<action>', expanded)).toBe(true);
+    expect(routeMatches('/api/widgets/w1/closed', expanded)).toBe(false);
+    expect(() => serverRoutes("app.post('/api/widgets/:id/:action', (c) => c.json({}));")).toThrow('cannot read the words');
   });
 });
