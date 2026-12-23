@@ -121,8 +121,9 @@ with `work_items.comment`; when it judges the item done, it also changes the sta
 it does is its own judgment, guided by its prompt: an item it cannot finish from where it works, such as this one, may
 get only a comment and stay open. What to look at:
 
-- the item's page, <http://127.0.0.1:8080/>, shows the resident's comment, and any status it set, made by
-  `helper-bot`;
+- the item's page, `http://127.0.0.1:8080/items/<id>` with the `WI-…` id that `item add` printed, shows the
+  resident's comment, and any status it set, made by `helper-bot`; the list at <http://127.0.0.1:8080/> links to
+  every item;
 - the mock's access log shows which key made each call: `helper-bot` for the resident's tools, `intake` for the polls.
 
   ```sh

@@ -543,7 +543,10 @@ Slack delivery were not part of the verified release ([known limitations](known-
 
 Residents run in containers that the supervisor starts with docker, outside compose, so `docker compose stop` and
 `down` leave them running. Give compose the same `--profile` flags you started with, so that the supervisor and the
-proxy are included.
+proxy are included. Give it the same compose files too: if you added one, as the
+[work-item example](../examples/work-items/README.md#1-start-the-mock-system) does with `COMPOSE_FILE`, set it the same
+way in the shell you use here; otherwise `down -v` leaves that file's containers and volumes, and the network they
+still use.
 
 **Stop for a while.** Nothing is deleted.
 
@@ -584,7 +587,8 @@ again ([runbook](runbook.md#back-up-and-upgrade)).
    ```
 
 2. Remove the containers, the network and the volumes compose made: the database and, with HTTPS, the proxy's
-   certificates and root certificate.
+   certificates and root certificate. If you added a compose file, set `COMPOSE_FILE` first, as at the start of this
+   section.
 
    ```sh
    docker compose --profile residents --profile https down -v
